@@ -137,7 +137,10 @@ func TestPDDisaggregationVLLMBucketDecodeDownFallbackToCombined(t *testing.T) {
 	ctx := context.Background()
 	k8sClient, _ := initializeClient(ctx, t)
 
-	initialPods, err := k8sClient.CoreV1().Pods("default").List(ctx, v1.ListOptions{})
+	// Count only the medium storm's pods. Other workloads share the namespace, and
+	// their pods may come and go while the test runs.
+	stormSelector := "storm-service-name=" + bucketMediumStorm
+	initialPods, err := k8sClient.CoreV1().Pods("default").List(ctx, v1.ListOptions{LabelSelector: stormSelector})
 	require.NoError(t, err)
 	initialCount := len(initialPods.Items)
 
@@ -152,7 +155,7 @@ func TestPDDisaggregationVLLMBucketDecodeDownFallbackToCombined(t *testing.T) {
 	require.NoError(t, k8sClient.CoreV1().Pods("default").Delete(ctx, podToDelete, v1.DeleteOptions{}))
 
 	t.Cleanup(func() {
-		validateAllPodsAreReady(t, k8sClient, initialCount)
+		validateAllPodsAreReady(t, k8sClient, initialCount, stormSelector)
 		waitForPDDisaggregationRouting(t, modelNameVLLMBucket)
 		t.Logf("medium-storm decode pod %s has been recreated", podToDelete)
 	})

@@ -110,7 +110,10 @@ func assertPDDisaggregationAfterPodDeletion(t *testing.T, roleLabel, modelName, 
 	ctx := context.Background()
 	k8sClient, _ := initializeClient(ctx, t)
 
-	initialPods, err := k8sClient.CoreV1().Pods("default").List(ctx, v1.ListOptions{})
+	// Count only this model's pods. Other workloads share the namespace, and their
+	// pods may come and go while the test runs.
+	modelSelector := "model.aibrix.ai/name=" + modelName
+	initialPods, err := k8sClient.CoreV1().Pods("default").List(ctx, v1.ListOptions{LabelSelector: modelSelector})
 	require.NoError(t, err)
 	initialCount := len(initialPods.Items)
 
@@ -128,9 +131,10 @@ func assertPDDisaggregationAfterPodDeletion(t *testing.T, roleLabel, modelName, 
 	require.NoError(t, k8sClient.CoreV1().Pods("default").Delete(ctx, podToDelete, v1.DeleteOptions{}))
 
 	t.Cleanup(func() {
-		validateAllPodsAreReady(t, k8sClient, initialCount)
+		validateAllPodsAreReady(t, k8sClient, initialCount, modelSelector)
 		waitForPDDisaggregationRouting(t, modelName)
-		t.Logf("%s pod %s has been recreated and cluster is back to %d pods", roleLabel, podToDelete, initialCount)
+		t.Logf("%s pod %s has been recreated and model %s is back to %d pods",
+			roleLabel, podToDelete, modelName, initialCount)
 	})
 
 	waitForPDDisaggregationExcludingPod(t, modelName, roleLabel, podToDelete, prompt)
